@@ -1,69 +1,87 @@
-# rsync-net-exporter
+# rsync.net Prometheus Exporter
 
-[![Release](https://img.shields.io/github/v/release/cubismod/rsync-net-exporter)](https://img.shields.io/github/v/release/cubismod/rsync-net-exporter)
-[![Build status](https://img.shields.io/github/actions/workflow/status/cubismod/rsync-net-exporter/main.yml?branch=main)](https://github.com/cubismod/rsync-net-exporter/actions/workflows/main.yml?query=branch%3Amain)
-[![codecov](https://codecov.io/gh/cubismod/rsync-net-exporter/branch/main/graph/badge.svg)](https://codecov.io/gh/cubismod/rsync-net-exporter)
-[![Commit activity](https://img.shields.io/github/commit-activity/m/cubismod/rsync-net-exporter)](https://img.shields.io/github/commit-activity/m/cubismod/rsync-net-exporter)
-[![License](https://img.shields.io/github/license/cubismod/rsync-net-exporter)](https://img.shields.io/github/license/cubismod/rsync-net-exporter)
+A small Prometheus exporter that connects to an rsync.net account over SSH, runs its `quota` command, and exposes filesystem quota and snapshot metrics on `/metrics`.
 
-promeor rsync.net
+## Requirements
 
-- **Github repository**: <https://github.com/cubismod/rsync-net-exporter/>
-- **Documentation** <https://cubismod.github.io/rsync-net-exporter/>
+- Python 3.10 or newer, or Docker
+- SSH access to your rsync.net account (public-key authentication recommended)
+- The remote account must be able to run `quota`
 
-## Getting started with your project
+## Run locally
 
-### 1. Create a New Repository
-
-First, create a repository on GitHub with the same name as this project, and then run the following commands:
+Install the package and its command with `uv`:
 
 ```bash
-git init -b main
-git add .
-git commit -m "init commit"
-git remote add origin git@github.com:cubismod/rsync-net-exporter.git
-git push -u origin main
+uv sync --no-dev
+export RNE_ENDPOINT=storage.rsync.net
+export RNE_USER=your-rsync-net-username
+uv run rsync-net-exporter
 ```
 
-### 2. Set Up Your Development Environment
-
-Then, install the environment and the pre-commit hooks with
+The exporter listens on `http://0.0.0.0:8000/metrics` by default. It uses the SSH keys and SSH configuration available to the process. You can also provide options directly:
 
 ```bash
-make install
+uv run rsync-net-exporter --endpoint storage.rsync.net --user your-rsync-net-username --port 9108 --interval 300
 ```
 
-This will also generate your `uv.lock` file
+`--endpoint` is required; the other options have defaults. The equivalent environment variables are `RNE_USER`, `RNE_EXPORTER_PORT`, and `RNE_SCRAPE_INTERVAL`. Scrape interval and port must be positive (port range 1–65535).
 
-### 3. Run the pre-commit hooks
+## Run with Docker
 
-Initially, the CI/CD pipeline might be failing due to formatting issues. To resolve those run:
+Build the image from the repository root:
 
 ```bash
-uv run pre-commit run -a
+docker build -t rsync-net-exporter .
 ```
 
-### 4. Commit the changes
-
-Lastly, commit the changes made by the two steps above to your repository.
+Provide an SSH key/configuration to the container and set the account details. For example, mount a dedicated SSH directory containing the key and a verified `known_hosts` entry:
 
 ```bash
-git add .
-git commit -m 'Fix formatting issues'
-git push origin main
+docker run --rm \
+  --user "$(id -u):$(id -g)" \
+  -p 8000:8000 \
+  -e HOME=/ssh \
+  -e RNE_ENDPOINT=storage.rsync.net \
+  -e RNE_USER=your-rsync-net-username \
+  -v "$HOME/.ssh:/ssh:ro" \
+  rsync-net-exporter
 ```
 
-You are now ready to start development on your project!
-The CI/CD pipeline will be triggered when you open a pull request, merge to main, or when you create a new release.
+Use a dedicated key directory rather than mounting unrelated credentials. The container does not prompt for missing settings; `RNE_ENDPOINT` is required.
 
-To finalize the set-up for publishing to PyPI, see [here](https://fpgmaas.github.io/cookiecutter-uv/features/publishing/#set-up-for-pypi).
-For activating the automatic documentation with MkDocs, see [here](https://fpgmaas.github.io/cookiecutter-uv/features/mkdocs/#enabling-the-documentation-on-github).
-To enable the code coverage reports, see [here](https://fpgmaas.github.io/cookiecutter-uv/features/codecov/).
+## Prometheus configuration
 
-## Releasing a new version
+```yaml
+scrape_configs:
+  - job_name: rsync-net
+    static_configs:
+      - targets: ["rsync-net-exporter:8000"]
+```
 
+## Metrics
 
+Filesystem metrics have a `name` label taken from each row in the remote `quota` output. Numeric values are exported as reported by that command; the exporter does not convert storage units.
 
----
+| Metric | Meaning |
+| --- | --- |
+| `rne_filesystem_usage` | Filesystem usage |
+| `rne_filesystem_soft_quota` | Soft quota |
+| `rne_filesystem_hard_quota` | Hard quota |
+| `rne_filesystem_files_used` | Number of files |
+| `rne_filesystem_billed_usage` | Billed usage |
+| `rne_filesystem_free_snapshots` | Free snapshots |
+| `rne_filesystem_custom_snapshots` | Custom snapshots (only when the quota output includes this value) |
+| `rne_scrape_success` | `1` after a successful scrape, otherwise `0` |
+| `rne_scrape_duration_seconds` | Duration of the most recent scrape |
+| `rne_last_scrape_timestamp_seconds` | Unix timestamp of the last successful scrape |
 
-Repository initiated with [fpgmaas/cookiecutter-uv](https://github.com/fpgmaas/cookiecutter-uv).
+If a scrape fails, the exporter logs the error, sets `rne_scrape_success` to `0`, keeps the last successful filesystem samples, and retries after the configured interval. Filesystems no longer returned by a successful scrape are removed from the exported metrics.
+
+## Development
+
+```bash
+uv sync --all-groups
+make test
+make check
+```

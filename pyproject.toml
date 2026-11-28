@@ -1,10 +1,10 @@
 [project]
 name = "rsync-net-exporter"
 version = "0.0.1"
-description = "promeor rsync.net"
+description = "Prometheus exporter for rsync.net storage quotas"
 authors = [{ name = "Ryan Wallace", email = "git@hexa.mozmail.com" }]
 readme = "README.md"
-keywords = ['python']
+keywords = ["prometheus", "rsync.net", "exporter"]
 requires-python = ">=3.10,<4.0"
 classifiers = [
     "Intended Audience :: Developers",
@@ -24,6 +24,9 @@ dependencies = [
     "python-dotenv>=1.2.1",
 ]
 
+[project.scripts]
+rsync-net-exporter = "rsync_net_exporter.exporter:exporter"
+
 [project.urls]
 Homepage = "https://cubismod.github.io/rsync-net-exporter/"
 Repository = "https://github.com/cubismod/rsync-net-exporter"
@@ -35,6 +38,7 @@ dev = [
     "deptry>=0.24.0",
     "ty>=0.0.1a32",
     "ruff>=0.14.8",
+    "pytest>=9.2.0",
 ]
 
 [build-system]
@@ -52,7 +56,7 @@ python-version = "3.10"
 testpaths = ["tests"]
 
 [tool.ruff]
-target-version = "py39"
+target-version = "py310"
 line-length = 120
 fix = true
 
